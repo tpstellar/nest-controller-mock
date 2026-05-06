@@ -2,11 +2,13 @@ require('dotenv').config();
 const express = require('express');
 const axios = require('axios');
 const session = require('express-session');
+const FileStore = require('session-file-store')(session);
 const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
@@ -21,6 +23,12 @@ const SDM_BASE = 'https://smartdevicemanagement.googleapis.com/v1';
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(session({
+  store: new FileStore({
+    path: path.join(__dirname, 'sessions'),
+    ttl: 86400,
+    retries: 1,
+    logFn: () => {},
+  }),
   secret: SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
@@ -190,8 +198,10 @@ app.post('/api/camera/stream/extend', async (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Google Home Controller → http://localhost:${PORT}`);
+app.listen(PORT, HOST, () => {
+  const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
+  console.log(`Google Home Controller → http://${displayHost}:${PORT}`);
+  if (HOST === '0.0.0.0') console.log(`Accessible on your local network at port ${PORT}`);
   if (!CLIENT_ID || !CLIENT_SECRET || !PROJECT_ID) {
     console.warn('\n⚠  No credentials configured — copy .env.example to .env and fill it in.\n');
   }

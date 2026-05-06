@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Home Controller</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ── Header ─────────────────────────────────────────────────── -->
+    <header id="appHeader" class="hidden">
+      <div class="header-left">
+        <svg class="logo" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M20 4L6 11v14l14 7 14-7V11L20 4z" fill="#4285f4" opacity="0.9"/>
+          <path d="M20 4L6 11l14 7 14-7L20 4z" fill="#5a9bf6"/>
+          <circle cx="20" cy="22" r="5" fill="white" opacity="0.95"/>
+        </svg>
+        <span class="app-title">Google Home</span>
+      </div>
+      <div class="header-right">
+        <button class="unit-toggle" id="unitToggle" onclick="toggleUnits()">°F</button>
+        <button class="btn-icon refresh-btn" id="refreshBtn" onclick="refreshDevices()" title="Refresh devices">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+          </svg>
+        </button>
+        <button class="btn-secondary" id="logoutBtn" onclick="logout()">Sign out</button>
+      </div>
+    </header>
+
+    <!-- ── Main ───────────────────────────────────────────────────── -->
+    <main>
+
+      <!-- Setup required -->
+      <div id="setupPanel" class="center-panel hidden">
+        <div class="panel-card setup-card">
+          <div class="panel-icon">⚙️</div>
+          <h2>Setup Required</h2>
+          <p class="panel-sub">Configure your Google credentials to connect to Google Home.</p>
+          <div class="setup-steps">
+            <div class="step">
+              <div class="step-num">1</div>
+              <div class="step-body">
+                <strong>Google Cloud Console</strong>
+                <p>Create a project, enable the <em>Smart Device Management API</em>, and create OAuth 2.0 credentials (Web application type).</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">2</div>
+              <div class="step-body">
+                <strong>Add the redirect URI</strong>
+                <p>In your OAuth client, add this authorised redirect URI:</p>
+                <code id="setupRedirectUri" class="code-block">http://localhost:3000/auth/callback</code>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">3</div>
+              <div class="step-body">
+                <strong>Device Access Console</strong>
+                <p>Register at <em>developers.home.google.com/device-access</em>, create a project (one-time $5 fee), and copy the Project ID.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">4</div>
+              <div class="step-body">
+                <strong>Create your <code>.env</code> file</strong>
+                <pre class="code-block">cp .env.example .env
+# then edit .env with your values:
+GOOGLE_CLIENT_ID=…
+GOOGLE_CLIENT_SECRET=…
+GOOGLE_PROJECT_ID=…</pre>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">5</div>
+              <div class="step-body">
+                <strong>Restart the server</strong>
+                <pre class="code-block">npm start</pre>
+              </div>
+            </div>
+          </div>
+          <p class="note">⚠ The Smart Device Management API supports Nest Thermostat, Nest Camera, and Nest Doorbell. Other Google Home devices (third-party lights, plugs, etc.) are not accessible via this API.</p>
+        </div>
+      </div>
+
+      <!-- Not authenticated -->
+      <div id="loginPanel" class="center-panel hidden">
+        <div class="panel-card login-card">
+          <div class="panel-icon">🏠</div>
+          <h2>Google Home Controller</h2>
+          <p class="panel-sub">Sign in with your Google account to view and control your Nest devices.</p>
+          <a href="/auth/login" class="btn-primary btn-large">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+              <path d="M12.545 10.239v3.821h5.445c-.712 2.315-2.647 3.972-5.445 3.972a6.033 6.033 0 110-12.064c1.498 0 2.866.549 3.921 1.453l2.814-2.814A9.969 9.969 0 0012.545 2C7.021 2 2.543 6.477 2.543 12s4.478 10 10.002 10c8.396 0 10.249-7.85 9.426-11.748l-9.426-.013z"/>
+            </svg>
+            Sign in with Google
+          </a>
+        </div>
+      </div>
+
+      <!-- Device grid -->
+      <div id="devicesPanel" class="devices-panel hidden">
+        <div id="roomSections"></div>
+        <div id="emptyState" class="empty-state hidden">
+          <div class="panel-icon">🔍</div>
+          <h3>No devices found</h3>
+          <p>Make sure your Nest devices are connected to your Google account, or check your Device Access project settings.</p>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- ── Loading overlay ────────────────────────────────────────── -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+      <div class="spinner"></div>
+    </div>
+
+    <!-- ── Toast ─────────────────────────────────────────────────── -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- ── Stream modal ───────────────────────────────────────────── -->
+    <div id="streamModal" class="modal-backdrop hidden" onclick="closeStreamModal(event)">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="streamModalTitle">Camera Stream</h3>
+          <button class="btn-icon" onclick="closeStreamModal()">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p>Copy the RTSP URL below and open it in VLC Media Player or another RTSP-capable player.</p>
+          <div class="stream-url-wrap">
+            <code id="streamUrl" class="stream-url"></code>
+            <button class="btn-secondary" onclick="copyStreamUrl()">Copy</button>
+          </div>
+          <p class="note">Stream tokens expire after ~5 minutes. Click "Refresh URL" to get a new one.</p>
+          <div class="modal-actions">
+            <button class="btn-secondary" onclick="refreshStream()">Refresh URL</button>
+            <button class="btn-primary" onclick="closeStreamModal()">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
